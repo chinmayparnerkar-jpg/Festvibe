@@ -1,0 +1,497 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>EventFinder — Real events near you</title>
+  <link href="https://fonts.googleapis.com/css2?family=Syne:wght@400;600;700&family=DM+Sans:wght@300;400;500&display=swap" rel="stylesheet">
+  <style>
+    :root {
+      --accent: #E8FF3B;
+      --dark: #0E0E0E;
+      --surface: #1A1A1A;
+      --card: #222222;
+      --border: rgba(255,255,255,0.08);
+      --text: #F5F5F5;
+      --muted: #888888;
+      --radius: 16px;
+    }
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+    body { font-family: 'DM Sans', sans-serif; background: var(--dark); color: var(--text); min-height: 100vh; overflow-x: hidden; }
+
+    /* NAV */
+    nav { display: flex; justify-content: space-between; align-items: center; padding: 16px 20px; border-bottom: 1px solid var(--border); position: sticky; top: 0; background: rgba(14,14,14,0.95); backdrop-filter: blur(12px); z-index: 100; }
+    .nav-logo { font-family: 'Syne', sans-serif; font-size: 20px; font-weight: 700; }
+    .nav-logo span { color: var(--accent); }
+    .nav-submit { background: var(--accent); color: var(--dark); border: none; padding: 8px 18px; border-radius: 999px; font-size: 13px; font-weight: 500; cursor: pointer; font-family: 'DM Sans', sans-serif; }
+
+    /* HERO */
+    .hero { padding: 48px 20px 28px; animation: fadeUp 0.5s ease both; }
+    .hero h1 { font-family: 'Syne', sans-serif; font-size: 34px; font-weight: 700; line-height: 1.15; letter-spacing: -1px; margin-bottom: 10px; }
+    .hero h1 em { font-style: normal; color: var(--accent); }
+    .hero p { font-size: 15px; color: var(--muted); line-height: 1.6; font-weight: 300; }
+
+    /* SEARCH */
+    .search-wrap { padding: 20px 20px 16px; }
+    .search-box { display: flex; gap: 8px; background: var(--surface); border: 1px solid var(--border); border-radius: 12px; padding: 10px 14px; align-items: center; }
+    .search-box input { background: transparent; border: none; outline: none; color: var(--text); font-size: 15px; font-family: 'DM Sans', sans-serif; flex: 1; }
+    .search-box input::placeholder { color: var(--muted); }
+
+    /* CATEGORY PILLS */
+    .cats { display: flex; gap: 8px; padding: 0 20px 20px; overflow-x: auto; scrollbar-width: none; }
+    .cats::-webkit-scrollbar { display: none; }
+    .cat-pill { white-space: nowrap; padding: 6px 16px; border-radius: 999px; border: 1px solid var(--border); font-size: 13px; color: var(--muted); cursor: pointer; background: transparent; font-family: 'DM Sans', sans-serif; transition: all 0.15s; }
+    .cat-pill.active, .cat-pill:hover { background: var(--accent); color: var(--dark); border-color: var(--accent); }
+
+    /* SECTION LABEL */
+    .section-label { padding: 0 20px 14px; font-size: 11px; font-weight: 500; letter-spacing: 1px; text-transform: uppercase; color: var(--muted); }
+
+    /* EVENTS GRID */
+    .events-grid { padding: 0 20px; display: flex; flex-direction: column; gap: 16px; }
+    .event-card { background: var(--card); border-radius: var(--radius); border: 1px solid var(--border); overflow: hidden; cursor: pointer; transition: transform 0.2s, border-color 0.2s; animation: fadeUp 0.5s ease both; }
+    .event-card:hover { transform: translateY(-2px); border-color: rgba(232,255,59,0.3); }
+    .card-poster { width: 100%; height: 200px; object-fit: cover; display: block; background: var(--surface); }
+    .card-poster-placeholder { width: 100%; height: 200px; background: var(--surface); display: flex; align-items: center; justify-content: center; font-size: 48px; }
+    .card-body { padding: 16px; }
+    .card-tag { display: inline-block; font-size: 11px; padding: 3px 10px; border-radius: 999px; background: rgba(232,255,59,0.12); color: var(--accent); font-weight: 500; margin-bottom: 8px; }
+    .card-name { font-family: 'Syne', sans-serif; font-size: 20px; font-weight: 700; line-height: 1.2; margin-bottom: 10px; letter-spacing: -0.3px; }
+    .card-info { display: flex; flex-direction: column; gap: 5px; margin-bottom: 14px; }
+    .card-info-row { display: flex; gap: 8px; align-items: center; font-size: 13px; color: var(--muted); }
+    .card-btn { width: 100%; padding: 12px; background: transparent; border: 1px solid var(--border); border-radius: 10px; color: var(--text); font-size: 14px; font-weight: 500; cursor: pointer; font-family: 'DM Sans', sans-serif; transition: all 0.15s; }
+    .card-btn:hover { background: var(--accent); color: var(--dark); border-color: var(--accent); }
+
+    /* LOADING / EMPTY */
+    .loading { text-align: center; padding: 60px 20px; color: var(--muted); }
+    .spinner { width: 32px; height: 32px; border: 2px solid var(--border); border-top-color: var(--accent); border-radius: 50%; animation: spin 0.8s linear infinite; margin: 0 auto 12px; }
+    .empty { text-align: center; padding: 60px 20px; color: var(--muted); }
+    .empty p { font-size: 14px; line-height: 1.6; }
+
+    /* DETAIL MODAL */
+    .modal-overlay { display: none; position: fixed; inset: 0; background: rgba(0,0,0,0.88); z-index: 200; overflow-y: auto; }
+    .modal-overlay.open { display: block; }
+    .modal { background: var(--surface); min-height: 100vh; max-width: 480px; margin: 0 auto; animation: slideUp 0.3s ease; }
+    .modal-header { display: flex; justify-content: space-between; align-items: center; padding: 16px 20px; border-bottom: 1px solid var(--border); position: sticky; top: 0; background: var(--surface); z-index: 10; }
+    .modal-close { width: 36px; height: 36px; border-radius: 50%; background: var(--card); border: 1px solid var(--border); color: var(--text); font-size: 18px; cursor: pointer; display: flex; align-items: center; justify-content: center; }
+    .modal-poster { width: 100%; max-height: 380px; object-fit: cover; display: block; }
+    .modal-poster-placeholder { width: 100%; height: 260px; background: var(--card); display: flex; align-items: center; justify-content: center; font-size: 64px; }
+    .modal-body { padding: 20px; }
+    .modal-name { font-family: 'Syne', sans-serif; font-size: 26px; font-weight: 700; line-height: 1.2; letter-spacing: -0.5px; margin-bottom: 14px; }
+    .modal-details { display: flex; flex-direction: column; gap: 8px; margin-bottom: 16px; }
+    .modal-detail-row { display: flex; gap: 10px; align-items: center; font-size: 14px; color: var(--muted); }
+    .modal-divider { height: 1px; background: var(--border); margin: 16px 0; }
+    .modal-desc-label { font-size: 11px; font-weight: 500; letter-spacing: 1px; text-transform: uppercase; color: var(--muted); margin-bottom: 8px; }
+    .modal-desc { font-size: 14px; color: var(--text); line-height: 1.7; font-weight: 300; }
+    .modal-organizer { display: flex; align-items: center; justify-content: space-between; background: var(--card); border-radius: 12px; padding: 14px; margin-top: 20px; margin-bottom: 16px; border: 1px solid var(--border); }
+    .org-left { display: flex; gap: 10px; align-items: center; }
+    .org-avatar { width: 40px; height: 40px; border-radius: 50%; background: rgba(232,255,59,0.15); display: flex; align-items: center; justify-content: center; font-size: 16px; color: var(--accent); font-weight: 600; font-family: 'Syne', sans-serif; }
+    .org-name { font-size: 14px; font-weight: 500; }
+    .org-label { font-size: 11px; color: var(--muted); margin-top: 2px; }
+    .org-ig { color: var(--accent); font-size: 13px; text-decoration: none; }
+    .modal-register { width: 100%; padding: 16px; background: var(--accent); color: var(--dark); border: none; border-radius: 12px; font-size: 16px; font-weight: 600; cursor: pointer; font-family: 'Syne', sans-serif; }
+
+    /* SUBMIT FORM MODAL */
+    .form-overlay { display: none; position: fixed; inset: 0; background: rgba(0,0,0,0.88); z-index: 300; overflow-y: auto; }
+    .form-overlay.open { display: block; }
+    .form-modal { background: var(--surface); min-height: 100vh; max-width: 480px; margin: 0 auto; animation: slideUp 0.3s ease; }
+    .form-header { display: flex; justify-content: space-between; align-items: center; padding: 16px 20px; border-bottom: 1px solid var(--border); position: sticky; top: 0; background: var(--surface); z-index: 10; }
+    .form-title { font-family: 'Syne', sans-serif; font-size: 18px; font-weight: 700; }
+    .form-body { padding: 20px; display: flex; flex-direction: column; gap: 16px; }
+    .form-group { display: flex; flex-direction: column; gap: 6px; }
+    .form-label { font-size: 12px; font-weight: 500; color: var(--muted); letter-spacing: 0.3px; text-transform: uppercase; }
+    .form-input, .form-textarea, .form-select {
+      background: var(--card); border: 1px solid var(--border); border-radius: 10px;
+      padding: 12px 14px; color: var(--text); font-size: 15px;
+      font-family: 'DM Sans', sans-serif; outline: none; transition: border-color 0.15s; width: 100%;
+    }
+    .form-input:focus, .form-textarea:focus, .form-select:focus { border-color: var(--accent); }
+    .form-textarea { height: 100px; resize: vertical; }
+    .form-select option { background: var(--card); }
+
+    /* IMAGE UPLOAD */
+    .upload-area {
+      border: 2px dashed var(--border); border-radius: 12px;
+      padding: 32px 20px; text-align: center; cursor: pointer;
+      transition: border-color 0.2s; position: relative;
+    }
+    .upload-area:hover, .upload-area.dragover { border-color: var(--accent); }
+    .upload-area input[type="file"] { position: absolute; inset: 0; opacity: 0; cursor: pointer; width: 100%; height: 100%; }
+    .upload-icon { font-size: 32px; margin-bottom: 10px; }
+    .upload-text { font-size: 14px; font-weight: 500; color: var(--text); margin-bottom: 4px; }
+    .upload-sub { font-size: 12px; color: var(--muted); }
+    .upload-preview { width: 100%; border-radius: 10px; margin-top: 12px; display: none; max-height: 220px; object-fit: cover; }
+    .upload-preview.show { display: block; }
+    .upload-filename { font-size: 12px; color: var(--accent); margin-top: 8px; display: none; }
+    .upload-filename.show { display: block; }
+    .upload-progress { height: 3px; background: var(--border); border-radius: 999px; margin-top: 10px; display: none; overflow: hidden; }
+    .upload-progress.show { display: block; }
+    .upload-progress-bar { height: 100%; background: var(--accent); border-radius: 999px; width: 0%; transition: width 0.3s; }
+
+    .form-submit { width: 100%; padding: 16px; background: var(--accent); color: var(--dark); border: none; border-radius: 12px; font-size: 16px; font-weight: 600; cursor: pointer; font-family: 'Syne', sans-serif; margin-top: 4px; }
+    .form-submit:disabled { opacity: 0.5; cursor: not-allowed; }
+    .form-note { font-size: 12px; color: var(--muted); text-align: center; line-height: 1.5; }
+    .form-success { text-align: center; padding: 40px 20px; }
+    .form-success-icon { font-size: 48px; margin-bottom: 12px; }
+    .form-success h3 { font-family: 'Syne', sans-serif; font-size: 22px; font-weight: 700; margin-bottom: 8px; }
+    .form-success p { font-size: 14px; color: var(--muted); line-height: 1.6; }
+
+    /* FOOTER */
+    footer { padding: 32px 20px; margin-top: 40px; border-top: 1px solid var(--border); text-align: center; }
+    .footer-logo { font-family: 'Syne', sans-serif; font-size: 18px; font-weight: 700; margin-bottom: 6px; }
+    .footer-logo span { color: var(--accent); }
+    footer p { font-size: 13px; color: var(--muted); }
+
+    /* ANIMATIONS */
+    @keyframes fadeUp { from { opacity: 0; transform: translateY(16px); } to { opacity: 1; transform: translateY(0); } }
+    @keyframes slideUp { from { opacity: 0; transform: translateY(40px); } to { opacity: 1; transform: translateY(0); } }
+    @keyframes spin { to { transform: rotate(360deg); } }
+  </style>
+</head>
+<body>
+
+  <nav>
+    <div class="nav-logo">Event<span>.</span></div>
+    <button class="nav-submit" onclick="openForm()">+ Submit Event</button>
+  </nav>
+
+  <div class="hero">
+    <h1>Find real events<br>near you — <em>fast.</em></h1>
+    <p>College fests, music shows, tech events. No login needed.</p>
+  </div>
+
+  <div class="search-wrap">
+    <div class="search-box">
+      <span style="color:var(--muted);">🔍</span>
+      <input type="text" id="searchInput" placeholder="Search events, cities..." oninput="filterEvents()">
+    </div>
+  </div>
+
+  <div class="cats">
+    <button class="cat-pill active" onclick="filterCat(this,'all')">All</button>
+    <button class="cat-pill" onclick="filterCat(this,'music')">🎵 Music</button>
+    <button class="cat-pill" onclick="filterCat(this,'tech')">💻 Tech</button>
+    <button class="cat-pill" onclick="filterCat(this,'art')">🎨 Art</button>
+    <button class="cat-pill" onclick="filterCat(this,'college')">🎓 College Fest</button>
+    <button class="cat-pill" onclick="filterCat(this,'sports')">⚽ Sports</button>
+  </div>
+
+  <div class="section-label">Upcoming events</div>
+  <div class="events-grid" id="eventsGrid">
+    <div class="loading"><div class="spinner"></div><p>Loading events...</p></div>
+  </div>
+
+  <footer>
+    <div class="footer-logo">Event<span>.</span></div>
+    <p>Real events. Real people. No noise.</p>
+  </footer>
+
+  <!-- DETAIL MODAL -->
+  <div class="modal-overlay" id="detailModal">
+    <div class="modal">
+      <div class="modal-header">
+        <span style="font-family:'Syne',sans-serif;font-size:15px;font-weight:600;">Event Details</span>
+        <button class="modal-close" onclick="closeDetail()">✕</button>
+      </div>
+      <div id="modalContent"></div>
+    </div>
+  </div>
+
+  <!-- SUBMIT FORM MODAL -->
+  <div class="form-overlay" id="formModal">
+    <div class="form-modal">
+      <div class="form-header">
+        <span class="form-title">Submit your event</span>
+        <button class="modal-close" onclick="closeForm()">✕</button>
+      </div>
+      <div id="formBody" class="form-body">
+
+        <div class="form-group">
+          <label class="form-label">Event name *</label>
+          <input class="form-input" id="f_name" placeholder="e.g. Pune Music Fest 2026">
+        </div>
+
+        <div class="form-group">
+          <label class="form-label">Date *</label>
+          <input class="form-input" id="f_date" type="date">
+        </div>
+
+        <div class="form-group">
+          <label class="form-label">Location *</label>
+          <input class="form-input" id="f_location" placeholder="e.g. FC Road, Pune">
+        </div>
+
+        <div class="form-group">
+          <label class="form-label">Category</label>
+          <select class="form-select" id="f_category">
+            <option value="">Select category</option>
+            <option value="music">🎵 Music</option>
+            <option value="tech">💻 Tech</option>
+            <option value="art">🎨 Art</option>
+            <option value="college">🎓 College Fest</option>
+            <option value="sports">⚽ Sports</option>
+            <option value="other">Other</option>
+          </select>
+        </div>
+
+        <!-- IMAGE UPLOAD -->
+        <div class="form-group">
+          <label class="form-label">Event poster / image *</label>
+          <div class="upload-area" id="uploadArea">
+            <input type="file" id="f_image" accept="image/*" onchange="handleImageSelect(event)">
+            <div class="upload-icon">🖼️</div>
+            <div class="upload-text">Tap to upload image</div>
+            <div class="upload-sub">JPG, PNG, WEBP — max 5MB</div>
+          </div>
+          <img id="imagePreview" class="upload-preview" alt="Preview">
+          <div id="uploadFilename" class="upload-filename"></div>
+          <div class="upload-progress" id="uploadProgress">
+            <div class="upload-progress-bar" id="uploadProgressBar"></div>
+          </div>
+        </div>
+
+        <div class="form-group">
+          <label class="form-label">Event description *</label>
+          <textarea class="form-textarea" id="f_desc" placeholder="Tell people what this event is about..."></textarea>
+        </div>
+
+        <div class="form-group">
+          <label class="form-label">Registration link</label>
+          <input class="form-input" id="f_reglink" placeholder="https://forms.gle/... or any link">
+        </div>
+
+        <div class="form-group">
+          <label class="form-label">Your name / organizer *</label>
+          <input class="form-input" id="f_org" placeholder="e.g. Symbiosis Cultural Committee">
+        </div>
+
+        <div class="form-group">
+          <label class="form-label">Instagram handle</label>
+          <input class="form-input" id="f_ig" placeholder="@yourhandle">
+        </div>
+
+        <button class="form-submit" id="submitBtn" onclick="submitEvent()">Submit for review</button>
+        <p class="form-note">Admin reviews your event before it goes live. Usually within 24 hours.</p>
+      </div>
+    </div>
+  </div>
+
+  <script>
+    const API_BASE = 'http://localhost:3000';
+    let allEvents = [];
+    let activeCategory = 'all';
+    let selectedImageFile = null;
+    let uploadedImageUrl = '';
+
+    async function loadEvents() {
+      try {
+        const res = await fetch(`${API_BASE}/events`);
+        if (!res.ok) throw new Error('no api');
+        allEvents = await res.json();
+        renderEvents(allEvents);
+      } catch {
+        allEvents = [];
+        renderEvents([]);
+      }
+    }
+
+    function renderEvents(events) {
+      const grid = document.getElementById('eventsGrid');
+      if (!events.length) {
+        grid.innerHTML = `<div class="empty"><p style="font-size:32px;margin-bottom:12px;">📭</p><p>No events yet.<br>Be the first to submit one!</p></div>`;
+        return;
+      }
+      grid.innerHTML = events.map((e, i) => `
+        <div class="event-card" style="animation-delay:${i*0.07}s" onclick="openDetail(${e.id || i})">
+          ${e.image ? `<img class="card-poster" src="${e.image}" alt="${e.name}" loading="lazy">` : `<div class="card-poster-placeholder">🎪</div>`}
+          <div class="card-body">
+            ${e.category ? `<span class="card-tag">${e.category}</span>` : ''}
+            <div class="card-name">${e.name}</div>
+            <div class="card-info">
+              <div class="card-info-row"><span>📅</span><span>${formatDate(e.date)}</span></div>
+              <div class="card-info-row"><span>📍</span><span>${e.location}</span></div>
+            </div>
+            <button class="card-btn">View Details →</button>
+          </div>
+        </div>
+      `).join('');
+    }
+
+    function openDetail(id) {
+      const e = allEvents.find((x, i) => (x.id || i) == id);
+      if (!e) return;
+      document.getElementById('modalContent').innerHTML = `
+        ${e.image ? `<img class="modal-poster" src="${e.image}" alt="${e.name}">` : `<div class="modal-poster-placeholder">🎪</div>`}
+        <div class="modal-body">
+          <div class="modal-name">${e.name}</div>
+          <div class="modal-details">
+            <div class="modal-detail-row"><span>📅</span><span>${formatDate(e.date)}</span></div>
+            <div class="modal-detail-row"><span>📍</span><span>${e.location}</span></div>
+            ${e.category ? `<div class="modal-detail-row"><span>🏷️</span><span>${e.category}</span></div>` : ''}
+          </div>
+          <div class="modal-divider"></div>
+          <div class="modal-desc-label">About this event</div>
+          <div class="modal-desc">${e.description || 'No description.'}</div>
+          <div class="modal-organizer">
+            <div class="org-left">
+              <div class="org-avatar">${(e.organizer||'?')[0].toUpperCase()}</div>
+              <div>
+                <div class="org-name">${e.organizer||'Unknown'}</div>
+                <div class="org-label">Organizer</div>
+              </div>
+            </div>
+            ${e.instagram ? `<a class="org-ig" href="https://instagram.com/${e.instagram.replace('@','')}" target="_blank">📸 ${e.instagram}</a>` : ''}
+          </div>
+          ${e.reglink
+            ? `<button class="modal-register" onclick="window.open('${e.reglink}','_blank')">Apply / Register →</button>`
+            : `<button class="modal-register" style="opacity:0.4;cursor:default;">No registration link</button>`}
+        </div>
+      `;
+      document.getElementById('detailModal').classList.add('open');
+      document.body.style.overflow = 'hidden';
+    }
+
+    function closeDetail() {
+      document.getElementById('detailModal').classList.remove('open');
+      document.body.style.overflow = '';
+    }
+
+    function openForm() {
+      document.getElementById('formModal').classList.add('open');
+      document.body.style.overflow = 'hidden';
+    }
+
+    function closeForm() {
+      document.getElementById('formModal').classList.remove('open');
+      document.body.style.overflow = '';
+    }
+
+    /* IMAGE UPLOAD HANDLING */
+    function handleImageSelect(event) {
+      const file = event.target.files[0];
+      if (!file) return;
+      if (file.size > 5 * 1024 * 1024) {
+        alert('Image must be under 5MB');
+        return;
+      }
+      selectedImageFile = file;
+      const reader = new FileReader();
+      reader.onload = function(e) {
+        const preview = document.getElementById('imagePreview');
+        preview.src = e.target.result;
+        preview.classList.add('show');
+        document.getElementById('uploadFilename').textContent = '✓ ' + file.name;
+        document.getElementById('uploadFilename').classList.add('show');
+        document.querySelector('.upload-icon').textContent = '✅';
+        document.querySelector('.upload-text').textContent = 'Image selected';
+      };
+      reader.readAsDataURL(file);
+    }
+
+    const uploadArea = document.getElementById('uploadArea');
+    uploadArea.addEventListener('dragover', e => { e.preventDefault(); uploadArea.classList.add('dragover'); });
+    uploadArea.addEventListener('dragleave', () => uploadArea.classList.remove('dragover'));
+    uploadArea.addEventListener('drop', e => {
+      e.preventDefault();
+      uploadArea.classList.remove('dragover');
+      const file = e.dataTransfer.files[0];
+      if (file && file.type.startsWith('image/')) {
+        document.getElementById('f_image').files = e.dataTransfer.files;
+        handleImageSelect({ target: { files: [file] } });
+      }
+    });
+
+    async function uploadImage(file) {
+      const progress = document.getElementById('uploadProgress');
+      const bar = document.getElementById('uploadProgressBar');
+      progress.classList.add('show');
+      bar.style.width = '30%';
+      const formData = new FormData();
+      formData.append('image', file);
+      try {
+        bar.style.width = '60%';
+        const res = await fetch(`${API_BASE}/upload-image`, { method: 'POST', body: formData });
+        bar.style.width = '100%';
+        if (res.ok) {
+          const data = await res.json();
+          return data.url;
+        }
+      } catch {}
+      bar.style.width = '100%';
+      return '';
+    }
+
+    async function submitEvent() {
+      const name = document.getElementById('f_name').value.trim();
+      const date = document.getElementById('f_date').value;
+      const location = document.getElementById('f_location').value.trim();
+      const desc = document.getElementById('f_desc').value.trim();
+      const org = document.getElementById('f_org').value.trim();
+      if (!name || !date || !location || !desc || !org) {
+        alert('Please fill all required fields (*)');
+        return;
+      }
+      const btn = document.getElementById('submitBtn');
+      btn.disabled = true;
+      btn.textContent = 'Uploading...';
+      let imageUrl = '';
+      if (selectedImageFile) {
+        imageUrl = await uploadImage(selectedImageFile);
+      }
+      btn.textContent = 'Submitting...';
+      const payload = {
+        name, date, location, description: desc, organizer: org,
+        category: document.getElementById('f_category').value,
+        image: imageUrl,
+        reglink: document.getElementById('f_reglink').value.trim(),
+        instagram: document.getElementById('f_ig').value.trim(),
+      };
+      try {
+        const res = await fetch(`${API_BASE}/submit-event`, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify(payload)
+        });
+        if (res.ok) showSuccess();
+        else { alert('Submission failed. Try again.'); btn.disabled = false; btn.textContent = 'Submit for review'; }
+      } catch {
+        alert('Cannot reach server. Make sure backend is running.');
+        btn.disabled = false;
+        btn.textContent = 'Submit for review';
+      }
+    }
+
+    function showSuccess() {
+      document.getElementById('formBody').innerHTML = `
+        <div class="form-success">
+          <div class="form-success-icon">🎉</div>
+          <h3>Event submitted!</h3>
+          <p>Your event is under review. Admin will approve and publish it within 24 hours.</p>
+        </div>
+      `;
+    }
+
+    function filterEvents() {
+      const q = document.getElementById('searchInput').value.toLowerCase();
+      const filtered = allEvents.filter(e => {
+        const matchQ = !q || e.name.toLowerCase().includes(q) || e.location.toLowerCase().includes(q) || (e.category||'').toLowerCase().includes(q);
+        const matchCat = activeCategory === 'all' || (e.category||'').toLowerCase().includes(activeCategory);
+        return matchQ && matchCat;
+      });
+      renderEvents(filtered);
+    }
+
+    function filterCat(el, cat) {
+      document.querySelectorAll('.cat-pill').forEach(p => p.classList.remove('active'));
+      el.classList.add('active');
+      activeCategory = cat;
+      filterEvents();
+    }
+
+    function formatDate(d) {
+      if (!d) return 'TBA';
+      return new Date(d).toLocaleDateString('en-IN', { weekday:'short', day:'numeric', month:'long', year:'numeric' });
+    }
+
+    loadEvents();
+  </script>
+</body>
+</html>
